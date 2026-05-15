@@ -16,13 +16,31 @@
 
 
 /* ── RSA 키 생성 (양자 취약) ──────────────────────────────────── */
-RSA *generate_rsa_key(void) {
-    RSA *rsa = RSA_new();
-    BIGNUM *e = BN_new();
-    BN_set_word(e, RSA_F4);
-    RSA_generate_key_ex(rsa, 2048, e, NULL);
-    BN_free(e);
-    return rsa;
+pqc_hybrid_sig_t *generate_pqc_sig_key(void) {
+    pqc_hybrid_sig_t *hsig = pqc_hybrid_sig_new("Ed25519", "ML-DSA-65");
+    if (!hsig) {
+        fprintf(stderr, "hsig 초기화 실패\
+        return NULL;
+    }
+    uint8_t *pk = malloc(hsig->length_public_key);
+    uint8_t *sk = malloc(hsig->length_secret_key);
+
+    if (!pk || !sk) {
+        fprintf(stderr, "키 생성 실패: 메모리 할당 오류\
+        free(pk); free(sk);
+        pqc_hybrid_sig_free(hsig);
+        return NULL;
+    }
+
+    if (pqc_hybrid_sig_keypair(hsig, pk, sk) != PQC_OK) {
+        fprintf(stderr, "키쌍 생성 실패\
+        free(pk); free(sk);
+        pqc_hybrid_sig_free(hsig);
+        return NULL;
+    }
+    free(pk);
+    free(sk);
+    return hsig;
 }
 
 /* ── RSA 암호화 (양자 취약) ───────────────────────────────────── */
@@ -33,11 +51,37 @@ int encrypt_rsa(const unsigned char *plaintext, int plaintext_len,
 }
 
 /* ── RSA 서명 (양자 취약) ────────────────────────────────────── */
-int sign_rsa(const unsigned char *msg, size_t msg_len,
-             RSA *rsa, unsigned char *sig, unsigned int *siglen) {
-    unsigned char hash[SHA256_DIGEST_LENGTH];
-    SHA256(msg, msg_len, hash);
-    return RSA_sign(NID_sha256, hash, SHA256_DIGEST_LENGTH, sig, siglen, rsa);
+int sign_pqc(const unsigned char *msg, size_t msg_len, pqc_hybrid_sig_t *hsig, unsigned char *sig_buf, size_t *siglen) {
+    if (!hsig) {
+        fprintf(stderr, "hsig 컨텍스트가 NULL입니다.\
+        return -1;
+    }
+
+    if (!sig_buf || !siglen) {
+        fprintf(stderr, "서명 버퍼 또는 길이 포인터가 NULL입니다.\
+        return -1;
+    }
+
+    uint8_t *sk = malloc(hsig->length_secret_key);
+    if (!sk) {
+        fprintf(stderr, "개인 키 할당 실패\
+        return -1;
+    }
+
+    if (pqc_hybrid_sig_keypair(hsig, NULL, sk) != PQC_OK) {
+        fprintf(stderr, "키쌍 생성 실패\
+        free(sk);
+        return -1;
+    }
+
+    if (pqc_hybrid_sig_sign(hsig, sig_buf, siglen, msg, msg_len, sk) != PQC_OK) {
+        fprintf(stderr, "서명 실패\
+        free(sk);
+        return -1;
+    }
+
+    free(sk);
+    return 0;
 }
 
 /* ── ECDH 키교환 (양자 취약) ─────────────────────────────────── */

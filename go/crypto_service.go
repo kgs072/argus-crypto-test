@@ -11,7 +11,9 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/sha1"
-	"fmt"
+\t"fmt"
+
+\t"github.com/pqc-unified/go/pqc"
 )
 
 // GenerateRSAKey RSA 키쌍 생성 (양자 취약)
@@ -25,9 +27,19 @@ func SignRSA(message []byte, key *rsa.PrivateKey) ([]byte, error) {
 	return rsa.SignPKCS1v15(rand.Reader, key, 0, hash[:])
 }
 
-// GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약)
-func GenerateECDSAKey() (*ecdsa.PrivateKey, error) {
-	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+// GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약). ML-DSA-65 하이브리드 키로 대체
+func GenerateECDSAKey() (pqc.HybridSignature, []byte, []byte, error) {
+        // HybridSignature 컨텍스트 생성
+        hsig, err := pqc.NewHybridSignature("ECDSA-P256", "ML-DSA-65")
+        if err != nil {
+                return pqc.HybridSignature{}, nil, nil, fmt.Errorf("HybridSignature 초기화 실패: %w", err)
+        }
+        // 키쌍 생성
+        pk, sk, err := hsig.GenerateKeypair()
+        if err != nil {
+                return pqc.HybridSignature{}, nil, nil, fmt.Errorf("키쌍 생성 실패: %w", err)
+        }
+        return hsig, pk, sk, nil
 }
 
 // SignECDSA ECDSA 서명 (양자 취약)
@@ -39,6 +51,20 @@ func SignECDSA(message []byte, key *ecdsa.PrivateKey) ([]byte, error) {
 // ECDHKeyExchange ECDH 키교환 (양자 취약)
 func ECDHKeyExchange(peerPubKey *ecdh.PublicKey) ([]byte, error) {
 	privKey, err := ecdh.P256().GenerateKey(rand.Reader)
+// SignECDSA ECDSA 서명 (양자 취약). ML-DSA-65 하이브리드 서명으로 대체
+func SignECDSA(message []byte, hsig pqc.HybridSignature, sk []byte) ([]byte, error) {
+        // 메시지 해싱
+        //hash := sha256.Sum256(message)
+
+        // 하이브리드 서명 생성
+        signature, err := hsig.Sign(message, sk)
+        if err != nil {
+                return nil, fmt.Errorf("서명 생성 실패: %w", err)
+        }
+
+        return signature, nil
+}
+
 	if err != nil {
 		return nil, err
 	}

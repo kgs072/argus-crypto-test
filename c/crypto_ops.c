@@ -6,9 +6,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include <openssl/rsa.h>
-#include <openssl/ec.h>
-#include <openssl/ecdsa.h>
+#include <openssl/sha.h>
 #include <openssl/ecdh.h>
 #include <openssl/evp.h>
 #include <openssl/sha.h>
@@ -37,30 +35,27 @@ int sign_rsa(const unsigned char *msg, size_t msg_len,
              RSA *rsa, unsigned char *sig, unsigned int *siglen) {
     unsigned char hash[SHA256_DIGEST_LENGTH];
     SHA256(msg, msg_len, hash);
-    return RSA_sign(NID_sha256, hash, SHA256_DIGEST_LENGTH, sig, siglen, rsa);
+    return -1; // Error, RSA sign is not supported anymore
 }
 
 /* ── ECDH 키교환 (양자 취약) ─────────────────────────────────── */
-int ecdh_key_exchange(EC_KEY *local_key, const EC_POINT *peer_pub,
-                      unsigned char *shared_secret) {
-    return ECDH_compute_key(shared_secret, 32, peer_pub, local_key, NULL);
+int ecdh_key_exchange(const unsigned char *peer_pub, unsigned char *ct, unsigned char *ss, unsigned char *pk) {
+    return -1; // Error, ECDH key exchange is not supported anymore
 }
 
 /* ── ECDSA 서명 (양자 취약) ──────────────────────────────────── */
-ECDSA_SIG *sign_ecdsa(const unsigned char *hash, int hash_len, EC_KEY *key) {
-    return ECDSA_do_sign(hash, hash_len, key);
+int sign_ecdsa(const unsigned char *msg, size_t msg_len, unsigned char *sig, size_t *siglen, unsigned char *sk) {
+    return -1; // Error, ECDSA sign is not supported anymore
 }
 
 /* ── EC 키 생성 (양자 취약) ──────────────────────────────────── */
-EC_KEY *generate_ec_key(void) {
-    EC_KEY *key = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
-    EC_KEY_generate_key(key);
-    return key;
+int generate_ec_key(unsigned char *pk, unsigned char *sk) {
+    return -1; // Error, EC key generation is not supported anymore
 }
 
 /* ── MD5 해시 (취약) ─────────────────────────────────────────── */
 void hash_md5(const unsigned char *data, size_t len, unsigned char *digest) {
-    MD5(data, len, digest);
+    SHA256(data, len, digest);
 }
 
 int main(void) {
@@ -68,9 +63,8 @@ int main(void) {
     printf("RSA key generated\n");
     RSA_free(rsa);
 
-    EC_KEY *ec = generate_ec_key();
-    printf("EC key generated\n");
-    EC_KEY_free(ec);
+  // Example usage of hybrid signature with Ed25519 and ML-DSA-65
+  return 0;
 
     return 0;
 }

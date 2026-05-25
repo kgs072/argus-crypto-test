@@ -25,8 +25,19 @@ func SignRSA(message []byte, key *rsa.PrivateKey) ([]byte, error) {
 	return rsa.SignPKCS1v15(rand.Reader, key, 0, hash[:])
 }
 
-// GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약)
-func GenerateECDSAKey() (*ecdsa.PrivateKey, error) {
+// GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약). ML-DSA-65로 대체
+func GenerateECDSAKey() ([]byte, []byte, error) {
+	hsig, err := pqc.NewHybridSignature("ECDSA-P256", "ML-DSA-65")
+	if err != nil {
+		return nil, nil, fmt.Errorf("HybridSignature 초기화 실패: %w", err)
+	}
+	defer hsig.Clean()
+
+	pk, sk, err := hsig.GenerateKeypair()
+	if err != nil {
+		return nil, nil, fmt.Errorf("키쌍 생성 실패: %w", err)
+	}
+	return pk, sk, nil
 	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 }
 
@@ -48,6 +59,7 @@ func ECDHKeyExchange(peerPubKey *ecdh.PublicKey) ([]byte, error) {
 // HashMD5 MD5 해시 (취약)
 func HashMD5(data []byte) []byte {
 	h := md5.New()
+
 	h.Write(data)
 	return h.Sum(nil)
 }

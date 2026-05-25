@@ -1,0 +1,30 @@
+--- a/go/crypto_service.go
++++ b/go/crypto_service.go
+@@ -10,9 +10,19 @@
+ 	return rsa.SignPKCS1v15(rand.Reader, key, 0, hash[:])
+ }
+ 
+-// GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약)
+-func GenerateECDSAKey() (*ecdsa.PrivateKey, error) {
+- \treturn ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
++// GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약). ML-DSA-65로 대체
++func GenerateECDSAKey() ([]byte, []byte, error) {
++	hsig, err := pqc.NewHybridSignature("ECDSA-P256", "ML-DSA-65")
++	if err != nil {
++		return nil, nil, fmt.Errorf("HybridSignature 초기화 실패: %w", err)
++	}
++	defer hsig.Clean()
++
++	pk, sk, err := hsig.GenerateKeypair()
++	if err != nil {
++		return nil, nil, fmt.Errorf("키쌍 생성 실패: %w", err)
++	}
++	return pk, sk, nil
+ }
+ 
+ // SignECDSA ECDSA 서명 (양자 취약)
+@@ -60,3 +69,4 @@
+ // HashMD5 MD5 해시 (취약)
+ func HashMD5(data []byte) []byte {
+ 	h := md5.New()
++

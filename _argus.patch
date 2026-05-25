@@ -1,0 +1,102 @@
+--- a/c/crypto_ops.c
++++ b/c/crypto_ops.c
+@@ -1,6 +1,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <openssl/sha.h>
+ #include <openssl/rsa.h>
+ #include <openssl/err.h>
+ #include <openssl/pem.h>
+@@ -8,7 +9,6 @@
+ #include <openssl/ec.h>
+ #include <openssl/ecdsa.h>
+ #include <openssl/obj_mac.h>
+-#include <openssl/md5.h>
+ #include <openssl/sha.h>
+ #include <pqc/hybrid.h>
+ 
+@@ -23,26 +23,59 @@
+ }
+ 
+ /* ── ECDH 키교환 (양자 취약) ─────────────────────────────────── */
+-int ecdh_key_exchange(EC_KEY *local_key, const EC_POINT *peer_pub,
+-                      unsigned char *shared_secret) {
+-    return ECDH_compute_key(shared_secret, 32, peer_pub, local_key, NULL);
++int ecdh_key_exchange(unsigned char *pk, unsigned char *sk, unsigned char *ct, unsigned char *shared_secret) {
++    pqc_hybrid_kem_t *hkem = pqc_hybrid_kem_new("X25519", "ML-KEM-768");
++    if (!hkem) {
++        fprintf(stderr, "hkem 초기화 실패\n");
++        return -1;
++    }
++
++    if (pqc_hybrid_kem_decaps(hkem, shared_secret, ct, sk) != PQC_OK) {
++        fprintf(stderr, "키 교환 실패\n");
++        pqc_hybrid_kem_free(hkem);
++        return -1;
++    }
++
++    pqc_hybrid_kem_free(hkem);
++    return 0;
+ }
+ 
+ /* ── ECDSA 서명 (양자 취약) ──────────────────────────────────── */
+-ECDSA_SIG *sign_ecdsa(const unsigned char *hash, int hash_len, EC_KEY *key) {
+-    return ECDSA_do_sign(hash, hash_len, key);
++int sign_ecdsa(const unsigned char *msg, size_t msglen, unsigned char *pk, unsigned char *sk, unsigned char *sig, size_t *siglen) {
++    pqc_hybrid_sig_t *hsig = pqc_hybrid_sig_new("ECDSA-P256", "ML-DSA-65");
++    if (!hsig) {
++        fprintf(stderr, "hsig 초기화 실패\n");
++        return -1;
++    }
++
++    if (pqc_hybrid_sig_sign(hsig, sig, siglen, msg, msglen, sk) != PQC_OK) {
++        fprintf(stderr, "서명 생성 실패\n");
++        pqc_hybrid_sig_free(hsig);
++        return -1;
++    }
++
++    pqc_hybrid_sig_free(hsig);
++    return 0;
+ }
+ 
+ /* ── EC 키 생성 (양자 취약) ──────────────────────────────────── */
+-EC_KEY *generate_ec_key(void) {
+-    EC_KEY *key = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
+-    EC_KEY_generate_key(key);
+-    return key;
++void generate_ec_key(unsigned char *pk, unsigned char *sk) {
++    pqc_hybrid_sig_t *hsig = pqc_hybrid_sig_new("ECDSA-P256", "ML-DSA-65");
++    if (!hsig) {
++        fprintf(stderr, "hsig 초기화 실패\n");
++        return;
++    }
++
++    if (pqc_hybrid_sig_keypair(hsig, pk, sk) != PQC_OK) {
++        fprintf(stderr, "키 생성 실패\n");
++    }
++
++    pqc_hybrid_sig_free(hsig);
+ }
+ 
+ /* ── MD5 해시 (취약) ─────────────────────────────────────────── */
+-void hash_md5(const unsigned char *data, size_t len, unsigned char *digest) {
+-    MD5(data, len, digest);
++void hash_md5(const unsigned char *data, size_t len, unsigned char *digest) {
++    SHA256(data, len, digest);
+ }
+ 
+ int main(void) {
+@@ -67,9 +84,10 @@
+     printf("RSA key generated\n");
+     RSA_free(rsa);
+ 
+-    EC_KEY *ec = generate_ec_key();
++    unsigned char pk[1024];
++    unsigned char sk[1024];
++    generate_ec_key(pk, sk);
+     printf("EC key generated\n");
+-    EC_KEY_free(ec);
+ 
+     return 0;
+ }

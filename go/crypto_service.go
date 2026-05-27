@@ -25,20 +25,44 @@ func SignRSA(message []byte, key *rsa.PrivateKey) ([]byte, error) {
 	return rsa.SignPKCS1v15(rand.Reader, key, 0, hash[:])
 }
 
+// GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약) -> Ed25519 + ML-DSA-65 하이브리드 키로 대체
+func GenerateECDSAKey() ([]byte, []byte, error) {
+	hsig, err := pqc.NewHybridSignature("Ed25519", "ML-DSA-65")
+	if err != nil {
+		return nil, nil, fmt.Errorf("HybridSignature 초기화 실패: %w", err)
+	}
+	defer hsig.Clean()
+
+	pk, sk, err := hsig.GenerateKeypair()
+	if err != nil {
+		return nil, nil, fmt.Errorf("키쌍 생성 실패: %w", err)
+	}
+
+	return pk, sk, nil
+}
+
 // GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약)
-func GenerateECDSAKey() (*ecdsa.PrivateKey, error) {
-	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+// SignECDSA ECDSA 서명 (양자 취약) -> Ed25519 + ML-DSA-65 하이브리드 서명으로 대체
+func SignECDSA(message []byte, sk []byte) ([]byte, error) {
+	hsig, err := pqc.NewHybridSignature("Ed25519", "ML-DSA-65")
+	if err != nil {
+		return nil, fmt.Errorf("HybridSignature 초기화 실패: %w", err)
+	}
+	defer hsig.Clean()
+
+	signature, err := hsig.Sign(message, sk)
+	if err != nil {
+		return nil, fmt.Errorf("서명 생성 실패: %w", err)
+	}
+
+	return signature, nil
 }
 
 // SignECDSA ECDSA 서명 (양자 취약)
-func SignECDSA(message []byte, key *ecdsa.PrivateKey) ([]byte, error) {
-	hash := sha256.Sum256(message)
-	return ecdsa.SignASN1(rand.Reader, key, hash[:])
-}
+// ECDHKeyExchange ECDH 키교환 (양자 취약)
 
 // ECDHKeyExchange ECDH 키교환 (양자 취약)
-func ECDHKeyExchange(peerPubKey *ecdh.PublicKey) ([]byte, error) {
-	privKey, err := ecdh.P256().GenerateKey(rand.Reader)
+func ECDHKeyExchange(peerPubKey *ecdh.PublicKey) ([]byte, error) {	privKey, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
 	}

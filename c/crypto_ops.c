@@ -27,14 +27,41 @@ RSA *generate_rsa_key(void) {
 
 /* ── RSA 암호화 (양자 취약) ───────────────────────────────────── */
 int encrypt_rsa(const unsigned char *plaintext, int plaintext_len,
-                RSA *rsa, unsigned char *ciphertext) {
-    return RSA_public_encrypt(plaintext_len, plaintext,
-                              ciphertext, rsa, RSA_PKCS1_OAEP_PADDING);
+                unsigned char *public_key, unsigned char *ciphertext) {
+    // ML-KEM-768 캡슐화로 RSA 암호화 대체
+    pqc_hybrid_kem_t *hkem = pqc_hybrid_kem_new("X25519", "ML-KEM-768");
+    if (!hkem) {
+        fprintf(stderr, "hkem 초기화 실패\n");
+        return -1;
+    }
+
+    size_t ciphertext_len = hkem->length_ciphertext;
+    size_t shared_secret_len = hkem->length_shared_secret;
+
+    unsigned char *shared_secret = malloc(shared_secret_len);
+    if (!shared_secret) {
+        fprintf(stderr, "shared_secret malloc 실패\n");
+        pqc_hybrid_kem_free(hkem);
+        return -1;
+    }
+
+    // 공개키로 캡슐화
+    int encaps_result = pqc_hybrid_kem_encaps(hkem, ciphertext, shared_secret, public_key);
+    if (encaps_result != PQC_OK) {
+        fprintf(stderr, "pqc_hybrid_kem_encaps 실패\n");
+        free(shared_secret);
+        pqc_hybrid_kem_free(hkem);
+        return -1;
+    }
+
+    // 이후 shared_secret을 사용하여 대칭키 암호화 수행
+    free(shared_secret);
+    pqc_hybrid_kem_free(hkem);
+    return (int)ciphertext_len; // 암호문 길이 반환
 }
 
 /* ── RSA 서명 (양자 취약) ────────────────────────────────────── */
-int sign_rsa(const unsigned char *msg, size_t msg_len,
-             RSA *rsa, unsigned char *sig, unsigned int *siglen) {
+int sign_rsa(const unsigned char *msg, size_t msg_len,             RSA *rsa, unsigned char *sig, unsigned int *siglen) {
     unsigned char hash[SHA256_DIGEST_LENGTH];
     SHA256(msg, msg_len, hash);
     return RSA_sign(NID_sha256, hash, SHA256_DIGEST_LENGTH, sig, siglen, rsa);

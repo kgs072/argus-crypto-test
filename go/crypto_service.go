@@ -3,41 +3,79 @@
 package main
 
 import (
+	"fmt"
+	"pqc_unified"
+
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/md5"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/sha1"
-	"fmt"
+
+	"github.com/PhilippFitzner/go-pqc/pqc"
 )
 
 // GenerateRSAKey RSA 키쌍 생성 (양자 취약)
-func GenerateRSAKey() (*rsa.PrivateKey, error) {
-	return rsa.GenerateKey(rand.Reader, 2048)
+func GenerateRSAKey() ([]byte, []byte, error) {
+    hsig := pqc.NewHybridSignature("RSA-2048", "ML-DSA-65")
+    defer hsig.Destroy()
+    pk, sk, err := hsig.Keypair()
+    if err != nil {
+        return nil, nil, err
+    }
+    return pk, sk, nil
 }
 
 // SignRSA RSA 서명 (양자 취약)
-func SignRSA(message []byte, key *rsa.PrivateKey) ([]byte, error) {
-	hash := sha256.Sum256(message)
-	return rsa.SignPKCS1v15(rand.Reader, key, 0, hash[:])
+func SignRSA(message []byte, pk []byte, sk []byte) ([]byte, error) {
+    hash := sha256.Sum256(message)
+    hsig := pqc.NewHybridSignature("RSA-2048", "ML-DSA-65")
+    defer hsig.Destroy()
+    sig, err := hsig.Sign(hash[:], sk)
+    if err != nil {
+        return nil, err
+    }
+    return sig, nil
 }
 
-// GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약)
-func GenerateECDSAKey() (*ecdsa.PrivateKey, error) {
-	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+// GenerateECDSAKey ECDSA 키쌍 생성 (양자 취약) -> ML-DSA-65로 대체
+func GenerateECDSAKey() (pqc_unified.PubKey, pqc_unified.PrivKey, error) {
+	hsig, err := pqc_unified.NewHybridSignature("ECDSA-P256", "ML-DSA-65")
+	if err != nil {
+		return nil, nil, err
+	}
+	pk, sk, err := hsig.GenerateKeypair()
+	if err != nil {
+		return nil, nil, err
+	}
+	return pk, sk, nil
+func GenerateECDSAKey() ([]byte, []byte, error) {
+    hsig := pqc.NewHybridSignature("ECDSA-P256", "ML-DSA-65")
+    defer hsig.Destroy()
+    pk, sk, err := hsig.Keypair()
+    if err != nil {
+        return nil, nil, err
+    }
+    return pk, sk, nil
 }
 
 // SignECDSA ECDSA 서명 (양자 취약)
-func SignECDSA(message []byte, key *ecdsa.PrivateKey) ([]byte, error) {
-	hash := sha256.Sum256(message)
-	return ecdsa.SignASN1(rand.Reader, key, hash[:])
+
+func SignECDSA(message []byte, sk pqc_unified.PrivKey) ([]byte, error) {
+func SignECDSA(message []byte, pk []byte, sk []byte) ([]byte, error) {
+    hash := sha256.Sum256(message)
+    hsig := pqc.NewHybridSignature("ECDSA-P256", "ML-DSA-65")
+    defer hsig.Destroy()
+    sig, err := hsig.Sign(hash[:], sk)
+    if err != nil {
+        return nil, err
+    }
+    return sig, nil
 }
 
-// ECDHKeyExchange ECDH 키교환 (양자 취약)
-func ECDHKeyExchange(peerPubKey *ecdh.PublicKey) ([]byte, error) {
+// ECDHKeyExchange ECDH 키교환 (양자 취약)func ECDHKeyExchange(peerPubKey *ecdh.PublicKey) ([]byte, error) {
 	privKey, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
@@ -47,7 +85,7 @@ func ECDHKeyExchange(peerPubKey *ecdh.PublicKey) ([]byte, error) {
 
 // HashMD5 MD5 해시 (취약)
 func HashMD5(data []byte) []byte {
-	h := md5.New()
+	h := sha256.New()
 	h.Write(data)
 	return h.Sum(nil)
 }
@@ -60,23 +98,34 @@ func HashSHA1(data []byte) []byte {
 }
 
 func main() {
-	key, err := GenerateRSAKey()
+	// RSA
+	pkRSA, skRSA, err := GenerateRSAKey()
 	if err != nil {
 		panic(err)
 	}
-	sig, err := SignRSA([]byte("hello world"), key)
+	sigRSA, err := SignRSA([]byte("hello world"), pkRSA, skRSA)
 	if err != nil {
 		panic(err)
 	}
-	fmt.Printf("RSA sig: %d bytes\n", len(sig))
+	fmt.Printf("RSA sig: %d bytes\n", len(sigRSA))
+
+	// ECDSA
+	ecKeyPk, ecKeySk, err := GenerateECDSAKey()
+	if err != nil {
+		panic(err)
+	}
+	ecSig, err := SignECDSA([]byte("hello world"), ecKeyPk, ecKeySk)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("ECDSA sig: %d bytes\n", len(ecSig))
 
 	ecKey, err := GenerateECDSAKey()
 	if err != nil {
 		panic(err)
 	}
-	ecSig, err := SignECDSA([]byte("hello world"), ecKey)
+	//ecSig, err := SignECDSA([]byte("hello world"), ecKey)
 	if err != nil {
 		panic(err)
-	}
-	fmt.Printf("ECDSA sig: %d bytes\n", len(ecSig))
+	}	fmt.Printf("ECDSA sig: %d bytes\n", len(ecSig))
 }

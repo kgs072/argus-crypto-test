@@ -39,11 +39,10 @@ def sign_ecdsa(message: bytes) -> tuple:
 
 # ── MD5 해시 (취약) ───────────────────────────────────────────────
 def hash_md5(data: str) -> str:
-    return hashlib.md5(data.encode()).hexdigest()
+    return hashlib.sha256(data.encode()).hexdigest()
 
 
-# ── SHA-1 해시 (취약) ─────────────────────────────────────────────
-def hash_sha1(data: str) -> str:
+# ── SHA-1 해시 (취약) ─────────────────────────────────────────────def hash_sha1(data: str) -> str:
     return hashlib.sha1(data.encode()).hexdigest()
 
 

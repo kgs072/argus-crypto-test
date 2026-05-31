@@ -44,7 +44,11 @@ def hash_md5(data: str) -> str:
 
 # ── SHA-1 해시 (취약) ─────────────────────────────────────────────
 def hash_sha1(data: str) -> str:
-    return hashlib.sha1(data.encode()).hexdigest()
+    try:
+        return hashlib.sha256(data.encode()).hexdigest()
+    except Exception as e:
+        print(f"Error hashing data: {e}")
+        return ""
 
 
 # ── DES 암호화 (취약) ─────────────────────────────────────────────

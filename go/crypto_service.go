@@ -80,3 +80,7 @@ func main() {
 	}
 	fmt.Printf("ECDSA sig: %d bytes\n", len(ecSig))
 }
+
+func printBytes(data []byte) {
+	fmt.Println(hex.EncodeToString(data))
+}
